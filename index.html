@@ -29,7 +29,7 @@ section{background:var(--panel);border:1px solid var(--line);border-radius:12px;
 .mini{background:var(--panel);border:1px solid var(--line);border-radius:12px;height:132px;overflow:hidden}
 .grid,.lower{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
 .lower{margin:16px 0}
-@media(min-width:1150px){.grid,.lower{grid-template-columns:minmax(0,11fr) minmax(0,9fr)}}
+@media(min-width:1150px){.grid{grid-template-columns:minmax(0,11fr) minmax(0,9fr)}.lower{grid-template-columns:minmax(0,9fr) minmax(0,11fr)}}
 #quotes{height:640px}
 .picks{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
 .group{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
@@ -47,6 +47,22 @@ section{background:var(--panel);border:1px solid var(--line);border-radius:12px;
 .links h3{grid-column:1/-1;font:600 12px Inter,sans-serif;color:var(--mut);margin:8px 0 0}
 .links h3:first-child{margin-top:0}
 footer{color:var(--mut);font-size:12px;padding-bottom:28px}
+.muted{color:var(--mut)}.small{font-size:12px;margin:8px 0 12px}
+.scroll{overflow-x:auto}
+#rates{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+#rates th{font:600 12px Inter,sans-serif;color:var(--mut);text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);cursor:pointer;user-select:none;white-space:nowrap}
+#rates th:first-child,#rates td:first-child{text-align:left}
+#rates th.sorted::after{content:" ▾"}#rates th.sorted.asc::after{content:" ▴"}
+#rates td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;vertical-align:middle}
+#rates tr:hover td{background:var(--panel2)}
+.cv{display:inline-flex;align-items:center;gap:8px;justify-content:flex-end}
+.cv b{font-weight:600;font-size:14.5px}
+.cv i{font-style:normal;font-size:12px;min-width:40px;text-align:right}
+.up{color:#f87171}.dn{color:#34d399}.flat{color:var(--mut)}
+.stale b,.stale i{color:var(--mut)}
+.cv.stale small{color:#f59e0b}
+.cv small{display:block;font-size:10.5px;color:var(--mut)}
+.cv svg{flex:none}
 .tradingview-widget-container{width:100%}
 </style>
 </head>
@@ -82,7 +98,17 @@ footer{color:var(--mut);font-size:12px;padding-bottom:28px}
     </section>
 
     <section>
-      <h2>Local yields &amp; spreads (open in a new tab)</h2>
+      <h2>LatAm policy rates, 10y local yields &amp; EMBI spreads</h2>
+      <div class="scroll"><table id="rates">
+        <thead><tr>
+          <th data-k="name">Country</th>
+          <th data-k="policy">Policy rate</th>
+          <th data-k="y10">10y yield</th>
+          <th data-k="embig">EMBI spread</th>
+        </tr></thead>
+        <tbody><tr><td colspan="4" class="muted">Loading…</td></tr></tbody>
+      </table></div>
+      <p class="muted small" id="rates-note"></p>
       <div class="links" id="links"></div>
     </section>
   </div>
@@ -90,7 +116,7 @@ footer{color:var(--mut);font-size:12px;padding-bottom:28px}
   <footer>
     Quotes, charts and calendar are TradingView widgets: most quotes are delayed 10–20 min, FX and CFDs near real time.
     Free widgets don't carry local LatAm government bond yields or Mexico's and Argentina's local indices, so those are covered by
-    US-listed ETFs and by the links panel. US Treasury yields come from FRED (daily, one-day lag).
+    US-listed ETFs; local policy rates, 10y yields and EMBI spreads come from the Austral Macro daily monitor, refreshed by a GitHub Action. US Treasury yields come from FRED (daily, one-day lag).
     Edit the arrays at the bottom of this file to change what is tracked.
   </footer>
 </div>
@@ -182,15 +208,8 @@ const PICKS = [
 
 // What free widgets can't show: local yields and EMBI spreads.
 const LINKS = [
-  ['Local 10y government bond yields', [
-    ['Brazil 10y','https://www.investing.com/rates-bonds/brazil-10-year-bond-yield','Investing.com'],
-    ['Mexico 10y','https://www.investing.com/rates-bonds/mexico-10-year','Investing.com'],
-    ['Colombia 10y','https://www.investing.com/rates-bonds/colombia-10-year','Investing.com'],
-    ['Chile 10y','https://www.investing.com/rates-bonds/chile-10-year','Investing.com'],
-    ['Peru 10y','https://www.investing.com/rates-bonds/peru-10-year','Investing.com'],
-    ['All world yields','https://www.investing.com/rates-bonds/world-government-bonds','Investing.com']
-  ]],
-  ['Sovereign spreads & curves', [
+  ['More detail', [
+    ['All world yields','https://www.investing.com/rates-bonds/world-government-bonds','Investing.com'],
     ['EMBI spreads by country','https://estadisticas.bcrp.gob.pe/estadisticas/series/diarias/resultados/PD04715XD-PD04711XD-PD04713XD-PD38581XD-PD04709XD-PD04710XD-PD04708XD/html','BCRP (JPMorgan EMBIG)'],
     ['US Treasury curve','https://www.ustreasuryyieldcurve.com/','ustreasuryyieldcurve.com'],
     ['Daily monitor','https://australmacro.com/app/','Austral Macro: FX, policy rates, 10y, EMBIG']
@@ -255,6 +274,59 @@ drawChart();
 
 widget('cal', 'events', { ...base, width: '100%', height: 620, importanceFilter: '0,1',
   countryFilter: 'br,mx,cl,co,pe,ar,us,eu,cn' });
+
+// Policy rates, 10y yields and EMBI spreads from data/latam_rates.json (updated by a GitHub Action).
+const esc = t => String(t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today = new Date();
+const ageDays = d => (today - new Date(d + 'T12:00:00')) / 864e5;
+function spark(a, up) {
+  if (!a || a.length < 2) return '';
+  const lo = Math.min(...a), hi = Math.max(...a), w = 56, h = 22, k = hi - lo || 1;
+  const pts = a.map((v, i) => (i / (a.length - 1) * w).toFixed(1) + ',' + (h - 2 - (v - lo) / k * (h - 4)).toFixed(1)).join(' ');
+  return '<svg width="' + w + '" height="' + h + '" aria-hidden="true"><polyline points="' + pts +
+    '" fill="none" stroke="' + (up ? '#f87171' : '#34d399') + '" stroke-width="1.5"/></svg>';
+}
+function cellHtml(c, kind) {
+  if (!c) return '<span class="muted">—</span>';
+  const bp = kind === 'embig';
+  const val = bp ? Math.round(c.v) + ' bp' : c.v.toFixed(2) + '%';
+  const ch = c.chg == null ? '' : bp ? (c.chg > 0 ? '+' : '') + Math.round(c.chg) : (c.chg > 0 ? '+' : '') + (c.chg * 100).toFixed(0) + ' bp';
+  const cls = c.chg > 0.0001 ? 'up' : c.chg < -0.0001 ? 'dn' : 'flat';
+  const stale = ageDays(c.asof) > 10;
+  const lab = c.label ? esc(c.label) + ' · ' : '';
+  return '<span class="cv' + (stale ? ' stale' : '') + '" title="' + esc(c.src) + '">' +
+    (kind === 'policy' ? '' : spark(c.spark, c.chg > 0)) +
+    '<span><b>' + val + '</b><small>' + lab + esc(c.asof) + '</small></span><i class="' + cls + '">' + ch + '</i></span>';
+}
+let RATES = [], sortK = 'name', asc = true;
+function drawRates() {
+  const v = r => sortK === 'name' ? r.name : (r[sortK] ? r[sortK].v : null);
+  const rows = RATES.slice().sort((a, b) => {
+    const x = v(a), y = v(b);
+    if (x == null) return 1; if (y == null) return -1;
+    return (x < y ? -1 : x > y ? 1 : 0) * (asc ? 1 : -1);
+  });
+  document.querySelector('#rates tbody').innerHTML = rows.map(r => '<tr><td>' + esc(r.name) + '</td><td>' +
+    cellHtml(r.policy, 'policy') + '</td><td>' + cellHtml(r.y10, 'y10') + '</td><td>' + cellHtml(r.embig, 'embig') + '</td></tr>').join('');
+  for (const th of document.querySelectorAll('#rates th')) {
+    th.classList.toggle('sorted', th.dataset.k === sortK);
+    th.classList.toggle('asc', th.dataset.k === sortK && asc);
+  }
+}
+document.querySelector('#rates thead').addEventListener('click', e => {
+  const th = e.target.closest('th'); if (!th) return;
+  if (sortK === th.dataset.k) asc = !asc; else { sortK = th.dataset.k; asc = sortK === 'name'; }
+  drawRates();
+});
+fetch('data/latam_rates.json', { cache: 'no-cache' }).then(r => r.json()).then(d => {
+  RATES = d.rows;
+  drawRates();
+  document.getElementById('rates-note').textContent = 'Change vs about one month earlier; red = rates or spreads up. ' +
+    'Grey with an orange date = last print more than 10 days old. Source: Austral Macro daily monitor (central banks, treasuries; ' +
+    'EMBI = JPMorgan EMBIG via BCRP). Updated ' + new Date(d.generatedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) + '.';
+}).catch(() => {
+  document.querySelector('#rates tbody').innerHTML = '<tr><td colspan="4" class="muted">Could not load data/latam_rates.json.</td></tr>';
+});
 
 document.getElementById('links').innerHTML = LINKS.map(([h, list]) => '<h3>' + h + '</h3>' +
   list.map(([t, u, s]) => '<a href="' + u + '" target="_blank" rel="noopener">' + t + '<small>' + s + '</small></a>').join('')).join('');

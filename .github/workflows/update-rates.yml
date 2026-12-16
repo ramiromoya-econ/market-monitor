@@ -1,0 +1,37 @@
+name: Update LatAm rates
+
+on:
+  schedule:
+    - cron: '25 12,16,22 * * 1-5'   # three times per weekday (UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read the daily monitor from hf-latam (private, read-only token)
+        uses: actions/checkout@v4
+        with:
+          repository: ramiromoya-econ/hf-latam
+          token: ${{ secrets.HF_LATAM_READ_TOKEN }}
+          path: hf-latam
+          sparse-checkout: data/hf/_monitor.js
+          sparse-checkout-cone-mode: false
+
+      - name: Build data/latam_rates.json
+        run: node scripts/build_rates.js hf-latam/data/hf/_monitor.js
+
+      - name: Commit if changed
+        run: |
+          if git diff --quiet -- data/latam_rates.json; then echo "No change"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/latam_rates.json
+          git commit -m "chore: update LatAm rates"
+          git push
