@@ -69,6 +69,10 @@ footer{color:var(--mut);font-size:12px;padding-bottom:28px}
 @media(min-width:1000px){.curve-grid{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}
 #ust{width:100%;height:330px;display:block}
 #ust-spread{width:100%;height:150px;display:block}
+.ctabs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px}
+.ctabs button{font:500 13px Inter,sans-serif;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:5px 12px;cursor:pointer;min-height:32px}
+.ctabs button.on{background:var(--acc);border-color:var(--acc);color:#0f1d31;font-weight:600}
+.ctabs .sep{width:1px;height:22px;background:var(--line);margin:0 6px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
 .chips label{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--mut);background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:4px 10px;cursor:pointer}
 .chips input{accent-color:var(--acc);margin:0}
@@ -108,7 +112,8 @@ svg text{font:11px Inter,sans-serif;fill:var(--mut)}
   </div>
 
   <section class="curve-sec">
-    <h2>US Treasury yield curve</h2>
+    <h2>Government bond yield curves</h2>
+    <div class="ctabs" id="curve-tabs"></div>
     <div class="curve-grid">
       <div>
         <div class="chips" id="ust-chips"></div>
@@ -116,7 +121,7 @@ svg text{font:11px Inter,sans-serif;fill:var(--mut)}
       </div>
       <div>
         <div class="tiles" id="ust-tiles"></div>
-        <h3 class="sub">Curve slopes, last 12 months</h3>
+        <h3 class="sub" id="ust-slope-h">Curve slopes</h3>
         <svg id="ust-spread" role="img" aria-label="2s10s and 3m10y spreads over the last year"></svg>
         <p class="muted small" id="ust-note"></p>
       </div>
@@ -360,25 +365,28 @@ fetch('data/latam_rates.json', { cache: 'no-cache' }).then(r => r.json()).then(d
   document.querySelector('#rates tbody').innerHTML = '<tr><td colspan="4" class="muted">Could not load data/latam_rates.json.</td></tr>';
 });
 
-// US Treasury curve from data/ust_curve.json (updated by the same GitHub Action).
-const UST_SERIES = [['latest','Latest','#ff7a1a',2.6,''],['w1','1 week ago','#4fb3e8',1.6,''],
+// Government bond curves: US Treasury (data/ust_curve.json) and Brazil/Mexico (data/latam_curves.json),
+// both refreshed by the same GitHub Action.
+const CMP = [['latest','Latest','#ff7a1a',2.6,''],['w1','1 week ago','#4fb3e8',1.6,''],
   ['m1','1 month ago','#a78bfa',1.6,'5 4'],['y1','1 year ago','#8ea3bb',1.6,'2 4']];
-let UST = null;
-const ustOn = { latest: true, w1: false, m1: true, y1: true };
-const NS = 'http://www.w3.org/2000/svg';
+const on = { latest: true, w1: false, m1: true, y1: true };
+const CURVES = {};          // code -> { name, note, sets: { nominal: {...}, real: {...} }, slopes: [...] }
+let cc = 'US', cset = 'nominal';
 const fmtD = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const fmtM = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });
 function niceTicks(lo, hi, n) {
-  const step = [0.1, 0.2, 0.25, 0.5, 1, 2].find(s => (hi - lo) / s <= n) || 5;
+  const step = [0.1, 0.2, 0.25, 0.5, 1, 2, 5].find(s => (hi - lo) / s <= n) || 10;
   const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(2));
   return out;
 }
-function drawUst() {
-  if (!UST) return;
+function cur() { const c = CURVES[cc]; return c && (c.sets[cset] || c.sets.nominal); }
+function drawCurve() {
+  const set = cur(); if (!set) return;
   const svg = document.getElementById('ust');
-  const W = svg.clientWidth, H = svg.clientHeight, L = 44, R = 14, T = 12, B = 28;
-  const T_ = UST.tenors, n = T_.length;
-  const shown = UST_SERIES.filter(s => ustOn[s[0]] && UST.curves[s[0]]);
-  const vals = shown.flatMap(s => UST.curves[s[0]].y).filter(v => v != null);
+  const W = svg.clientWidth, H = svg.clientHeight, L = 48, R = 14, T = 12, B = 28;
+  const T_ = set.tenors, n = T_.length;
+  const shown = CMP.filter(s => on[s[0]] && set.curves[s[0]]);
+  const vals = shown.flatMap(s => set.curves[s[0]].y).filter(v => v != null);
   const lo = Math.floor((Math.min(...vals) - 0.1) * 4) / 4, hi = Math.ceil((Math.max(...vals) + 0.1) * 4) / 4;
   const x = i => L + i / (n - 1) * (W - L - R), y = v => T + (hi - v) / (hi - lo) * (H - T - B);
   let h = '';
@@ -386,79 +394,118 @@ function drawUst() {
     '" stroke="#1f3553"/><text x="' + (L - 6) + '" y="' + (y(t) + 4) + '" text-anchor="end">' + t.toFixed(2) + '%</text>';
   T_.forEach((t, i) => h += '<text x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="middle">' + t + '</text>');
   for (const [k, , col, w, dash] of shown.slice().reverse()) {
-    const pts = UST.curves[k].y.map((v, i) => v == null ? null : x(i).toFixed(1) + ',' + y(v).toFixed(1)).filter(Boolean).join(' ');
+    const pts = set.curves[k].y.map((v, i) => v == null ? null : x(i).toFixed(1) + ',' + y(v).toFixed(1)).filter(Boolean).join(' ');
     h += '<polyline points="' + pts + '" fill="none" stroke="' + col + '" stroke-width="' + w + '"' +
       (dash ? ' stroke-dasharray="' + dash + '"' : '') + ' stroke-linejoin="round"/>';
-    if (k === 'latest') UST.curves[k].y.forEach((v, i) => { if (v != null) h += '<circle cx="' + x(i) + '" cy="' + y(v) + '" r="3" fill="' + col + '"/>'; });
+    if (k === 'latest') set.curves[k].y.forEach((v, i) => { if (v != null) h += '<circle cx="' + x(i) + '" cy="' + y(v) + '" r="3" fill="' + col + '"/>'; });
   }
   h += '<g id="ust-hover" visibility="hidden"><line id="ust-hl" y1="' + T + '" y2="' + (H - B) + '" stroke="#8ea3bb" stroke-dasharray="3 3"/>' +
     '<rect id="ust-hb" rx="6" fill="#0b1a2c" stroke="#1f3553"/><text id="ust-ht" style="fill:#e8eef6"></text></g>';
   svg.innerHTML = h;
   svg.onmousemove = e => {
     const r = svg.getBoundingClientRect(), i = Math.max(0, Math.min(n - 1, Math.round((e.clientX - r.left - L) / (W - L - R) * (n - 1))));
-    const lines = [T_[i] + ' yield'].concat(shown.map(s => { const v = UST.curves[s[0]].y[i]; return s[1] + ': ' + (v == null ? '—' : v.toFixed(2) + '%'); }));
-    const g = svg.querySelector('#ust-hover'), t = svg.querySelector('#ust-ht'), b = svg.querySelector('#ust-hb');
+    const lines = [T_[i] + ' yield'].concat(shown.map(s => { const v = set.curves[s[0]].y[i]; return s[1] + ': ' + (v == null ? '—' : v.toFixed(2) + '%'); }));
+    const g = svg.querySelector('#ust-hover'), t = svg.querySelector('#ust-ht'), bx0 = svg.querySelector('#ust-hb');
     svg.querySelector('#ust-hl').setAttribute('x1', x(i)); svg.querySelector('#ust-hl').setAttribute('x2', x(i));
-    const bx = x(i) + 150 > W ? x(i) - 150 : x(i) + 10;
+    const bx = x(i) + 160 > W ? x(i) - 160 : x(i) + 10;
     t.innerHTML = lines.map((l, j) => '<tspan x="' + (bx + 10) + '" dy="' + (j ? 16 : 0) + '">' + esc(l) + '</tspan>').join('');
-    t.setAttribute('y', T + 22); b.setAttribute('x', bx); b.setAttribute('y', T + 6);
-    b.setAttribute('width', 140); b.setAttribute('height', 12 + lines.length * 16);
+    t.setAttribute('y', T + 22); bx0.setAttribute('x', bx); bx0.setAttribute('y', T + 6);
+    bx0.setAttribute('width', 150); bx0.setAttribute('height', 12 + lines.length * 16);
     g.setAttribute('visibility', 'visible');
   };
   svg.onmouseleave = () => svg.querySelector('#ust-hover').setAttribute('visibility', 'hidden');
 }
-function drawSpread() {
-  if (!UST) return;
+function drawSlopes() {
+  const c = CURVES[cc]; if (!c) return;
   const svg = document.getElementById('ust-spread');
   const W = svg.clientWidth, H = svg.clientHeight, L = 44, R = 10, T = 8, B = 22;
-  const i2 = UST.tenors.indexOf('2Y'), i10 = UST.tenors.indexOf('10Y'), i3m = UST.tenors.indexOf('3M');
-  const D = UST.history.dates, Y = UST.history.y;
-  const s1 = Y.map(r => r[i10] != null && r[i2] != null ? (r[i10] - r[i2]) * 100 : null);
-  const s2 = Y.map(r => r[i10] != null && r[i3m] != null ? (r[i10] - r[i3m]) * 100 : null);
-  const all = s1.concat(s2).filter(v => v != null).concat([0]);
+  const D = c.slopes[0].dates;
+  const all = c.slopes.flatMap(s => s.bp).filter(v => v != null).concat([0]);
   const lo = Math.min(...all) - 5, hi = Math.max(...all) + 5;
-  const x = i => L + i / (D.length - 1) * (W - L - R), y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  const t0 = Date.parse(D[0]), t1 = Date.parse(D[D.length - 1]);
+  const x = d => L + (Date.parse(d) - t0) / ((t1 - t0) || 1) * (W - L - R), y = v => T + (hi - v) / (hi - lo) * (H - T - B);
   let h = '';
-  const step = (hi - lo) > 200 ? 50 : 25;
+  const step = (hi - lo) > 400 ? 100 : (hi - lo) > 200 ? 50 : 25;
   for (let t = Math.ceil(lo / step) * step; t <= hi; t += step) h += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(t) + '" y2="' + y(t) +
     '" stroke="' + (t === 0 ? '#8ea3bb' : '#1f3553') + '"/><text x="' + (L - 6) + '" y="' + (y(t) + 4) + '" text-anchor="end">' + t + '</text>';
+  const spanM = (t1 - t0) / (30.4 * 864e5), every = spanM > 30 ? 12 : spanM > 15 ? 6 : 3;
   let lastM = '';
-  D.forEach((d, i) => { const m = d.slice(0, 7); if (m !== lastM && d.slice(5, 7) % 3 === 1) { h += '<text x="' + x(i) + '" y="' + (H - 6) + '">' +
-    new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { month: 'short', year: '2-digit' }) + '</text>'; } lastM = m; });
-  const line = (s, c) => '<polyline fill="none" stroke="' + c + '" stroke-width="1.6" points="' +
-    s.map((v, i) => v == null ? null : x(i).toFixed(1) + ',' + y(v).toFixed(1)).filter(Boolean).join(' ') + '"/>';
-  h += line(s2, '#4fb3e8') + line(s1, '#ff7a1a');
-  h += '<text x="' + (L + 6) + '" y="' + (T + 12) + '" style="fill:#ff7a1a">2s10s</text><text x="' + (L + 50) + '" y="' + (T + 12) + '" style="fill:#4fb3e8">3m10y</text>';
+  D.forEach(d => { const m = d.slice(0, 7); if (m !== lastM && (+d.slice(5, 7) - 1) % every === 0) h += '<text x="' + x(d) + '" y="' + (H - 6) + '">' +
+    new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { month: 'short', year: '2-digit' }) + '</text>'; lastM = m; });
+  let lx = L + 6;
+  for (const s of c.slopes.slice().reverse()) h += '<polyline fill="none" stroke="' + s.color + '" stroke-width="1.6" points="' +
+    s.dates.map((d, i) => s.bp[i] == null ? null : x(d).toFixed(1) + ',' + y(s.bp[i]).toFixed(1)).filter(Boolean).join(' ') + '"/>';
+  for (const s of c.slopes) { h += '<text x="' + lx + '" y="' + (T + 12) + '" style="fill:' + s.color + '">' + esc(s.label) + '</text>'; lx += 58; }
   svg.innerHTML = h;
+  document.getElementById('ust-slope-h').textContent = 'Curve slope' + (c.slopes.length > 1 ? 's' : '') + ', ' + c.slopeSpan;
 }
-function ustTiles() {
-  const c = UST.curves, i = t => UST.tenors.indexOf(t), bp = v => Math.round(v * 100);
-  const val = (k, t) => c[k] && c[k].y[i(t)];
-  const spr = (k, a, b) => c[k] && c[k].y[i(a)] != null && c[k].y[i(b)] != null ? c[k].y[i(a)] - c[k].y[i(b)] : null;
-  const tiles = [
-    ['2Y', val('latest','2Y'), val('m1','2Y'), '%'], ['10Y', val('latest','10Y'), val('m1','10Y'), '%'],
-    ['30Y', val('latest','30Y'), val('m1','30Y'), '%'],
-    ['2s10s', spr('latest','10Y','2Y'), spr('m1','10Y','2Y'), 'bp'], ['3m10y', spr('latest','10Y','3M'), spr('m1','10Y','3M'), 'bp']
-  ];
-  document.getElementById('ust-tiles').innerHTML = tiles.map(([n, v, p, u]) => {
-    if (v == null) return '';
-    const d = p == null ? null : bp(v - p);
-    const txt = u === '%' ? v.toFixed(2) + '%' : (bp(v) > 0 ? '+' : '') + bp(v) + ' bp';
-    return '<div class="tile"><small>' + n + '</small><b>' + txt + '</b><i class="' + (d > 0 ? 'up' : d < 0 ? 'dn' : 'flat') + '">' +
+function drawTiles() {
+  const set = cur(), c = CURVES[cc]; if (!set) return;
+  const v = (k, t) => { const i = set.tenors.indexOf(t); return set.curves[k] && i >= 0 ? set.curves[k].y[i] : null; };
+  const tiles = set.keyTenors.filter(t => set.tenors.includes(t)).map(t => [t, v('latest', t), v('m1', t), '%']);
+  if (cset === 'nominal') for (const s of c.slopes) {
+    const a = v('latest', s.a), b = v('latest', s.b), a1 = v('m1', s.a), b1 = v('m1', s.b);
+    tiles.push([s.label, a != null && b != null ? a - b : null, a1 != null && b1 != null ? a1 - b1 : null, 'bp']);
+  }
+  const bp = x => Math.round(x * 100);
+  document.getElementById('ust-tiles').innerHTML = tiles.map(([n, val, prev, u]) => {
+    if (val == null) return '';
+    const d = prev == null ? null : bp(val - prev);
+    const txt = u === '%' ? val.toFixed(2) + '%' : (bp(val) > 0 ? '+' : '') + bp(val) + ' bp';
+    return '<div class="tile"><small>' + esc(n) + '</small><b>' + txt + '</b><i class="' + (d > 0 ? 'up' : d < 0 ? 'dn' : 'flat') + '">' +
       (d == null ? '' : (d > 0 ? '+' : '') + d + ' bp vs 1m') + '</i></div>';
   }).join('');
 }
-fetch('data/ust_curve.json', { cache: 'no-cache' }).then(r => r.json()).then(d => {
-  UST = d;
-  document.getElementById('ust-chips').innerHTML = UST_SERIES.filter(s => d.curves[s[0]]).map(([k, l, col, , dash]) =>
-    '<label><input type="checkbox" data-k="' + k + '"' + (ustOn[k] ? ' checked' : '') + (k === 'latest' ? ' disabled' : '') + '>' +
-    '<i style="background:' + col + (dash ? ';opacity:.8' : '') + '"></i>' + l + ' <span>' + fmtD(d.curves[k].date) + '</span></label>').join('');
-  document.getElementById('ust-chips').addEventListener('change', e => { ustOn[e.target.dataset.k] = e.target.checked; drawUst(); });
-  ustTiles();
-  document.getElementById('ust-note').textContent = 'Par yields, end of day. Spreads in basis points; below zero = inverted. Source: ' + d.source + '.';
-  const ro = new ResizeObserver(() => { drawUst(); drawSpread(); });
+function drawChips() {
+  const set = cur(), c = CURVES[cc]; if (!set) return;
+  const f = c.monthly ? fmtM : fmtD;
+  document.getElementById('ust-chips').innerHTML = CMP.filter(s => set.curves[s[0]]).map(([k, l, col]) =>
+    '<label><input type="checkbox" data-k="' + k + '"' + (on[k] ? ' checked' : '') + (k === 'latest' ? ' disabled' : '') + '>' +
+    '<i style="background:' + col + '"></i>' + l + ' <span>' + f(set.curves[k].date) + '</span></label>').join('');
+  document.getElementById('curve-tabs').innerHTML = Object.entries(CURVES).map(([k, x]) =>
+    '<button type="button" data-c="' + k + '" class="' + (k === cc ? 'on' : '') + '">' + esc(x.name) + '</button>').join('') +
+    (c.sets.real ? '<span class="sep"></span>' + ['nominal', 'real'].map(k => '<button type="button" data-s="' + k + '" class="' +
+      (k === cset ? 'on' : '') + '">' + (k === 'nominal' ? 'Nominal' : c.realName) + '</button>').join('') : '');
+  document.getElementById('ust-note').textContent = c.note;
+}
+function drawAll() { drawChips(); drawTiles(); drawCurve(); drawSlopes(); }
+document.getElementById('ust-chips').addEventListener('change', e => { on[e.target.dataset.k] = e.target.checked; drawCurve(); });
+document.getElementById('curve-tabs').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.c) { cc = b.dataset.c; if (!CURVES[cc].sets.real) cset = 'nominal'; }
+  if (b.dataset.s) cset = b.dataset.s;
+  drawAll();
+});
+const ro = new ResizeObserver(() => { drawCurve(); drawSlopes(); });
+Promise.all([
+  fetch('data/ust_curve.json', { cache: 'no-cache' }).then(r => r.json()).catch(() => null),
+  fetch('data/latam_curves.json', { cache: 'no-cache' }).then(r => r.json()).catch(() => null)
+]).then(([us, la]) => {
+  if (us) {
+    const i = t => us.tenors.indexOf(t), H = us.history;
+    const sl = (a, b, label, color) => ({ a, b, label, color, dates: H.dates,
+      bp: H.y.map(r => r[i(a)] != null && r[i(b)] != null ? Math.round((r[i(a)] - r[i(b)]) * 100) : null) });
+    CURVES.US = { name: 'United States', slopeSpan: 'last 12 months',
+      note: 'Par yields, end of day. Spreads in basis points; below zero = inverted. Source: ' + us.source + '.',
+      sets: { nominal: { tenors: us.tenors, curves: us.curves, keyTenors: ['2Y', '10Y', '30Y'] } },
+      slopes: [sl('10Y', '2Y', '2s10s', '#ff7a1a'), sl('10Y', '3M', '3m10y', '#4fb3e8')] };
+  }
+  if (la) for (const [code, x] of Object.entries(la.countries)) {
+    const [a, b] = x.slope.label.split('–');
+    CURVES[code] = { name: x.name, monthly: x.freq === 'monthly',
+      slopeSpan: x.freq === 'monthly' ? 'last 5 years (monthly)' : 'last 12 months',
+      realName: code === 'BR' ? 'Real (IPCA+)' : 'Real (Udibonos)',
+      note: (x.freq === 'monthly' ? 'Monthly: each point is the average yield of that month\'s auctions, so "latest" can be a few weeks old. ' :
+        'Daily, end of day. ') + 'Source: ' + x.source + ', via the Austral Macro yields module.',
+      sets: { nominal: { tenors: x.nominal.tenors, curves: x.nominal.curves, keyTenors: code === 'BR' ? ['1Y', '2Y', '10Y'] : ['3M', '1Y', '10Y', '30Y'] },
+              real: x.real && { tenors: x.real.tenors, curves: x.real.curves, keyTenors: x.real.tenors } },
+      slopes: [{ a, b, label: x.slope.label, color: '#ff7a1a', dates: x.slope.dates, bp: x.slope.bp }] };
+  }
+  if (!CURVES[cc]) cc = Object.keys(CURVES)[0];
+  if (!cc) { document.getElementById('ust-note').textContent = 'Could not load the curve data.'; return; }
+  drawAll();
   ro.observe(document.getElementById('ust'));
-}).catch(() => { document.getElementById('ust-note').textContent = 'Could not load data/ust_curve.json.'; });
+});
 
 document.getElementById('links').innerHTML = LINKS.map(([h, list]) => '<h3>' + h + '</h3>' +
   list.map(([t, u, s]) => '<a href="' + u + '" target="_blank" rel="noopener">' + t + '<small>' + s + '</small></a>').join('')).join('');

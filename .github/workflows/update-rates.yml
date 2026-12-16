@@ -21,11 +21,18 @@ jobs:
           repository: ramiromoya-econ/hf-latam
           token: ${{ secrets.HF_LATAM_READ_TOKEN }}
           path: hf-latam
-          sparse-checkout: data/hf/_monitor.js
+          sparse-checkout: |
+            data/hf/_monitor.js
+            data/yields/br.js
+            data/yields/mx.js
           sparse-checkout-cone-mode: false
 
       - name: Build data/latam_rates.json
         run: node scripts/build_rates.js hf-latam/data/hf/_monitor.js
+
+      - name: Build data/latam_curves.json (Brazil, Mexico)
+        continue-on-error: true
+        run: node scripts/build_curves.js hf-latam/data/yields
 
       - name: Build data/ust_curve.json (US Treasury, FRED fallback)
         continue-on-error: true
@@ -35,9 +42,9 @@ jobs:
 
       - name: Commit if changed
         run: |
-          git add data/latam_rates.json data/ust_curve.json
+          git add data/latam_rates.json data/ust_curve.json data/latam_curves.json
           if git diff --cached --quiet; then echo "No change"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore: update LatAm rates and Treasury curve"
+          git commit -m "chore: update rates and yield curves"
           git push
