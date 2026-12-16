@@ -1,4 +1,4 @@
-name: Update LatAm rates
+name: Update LatAm rates & Treasury curve
 
 on:
   schedule:
@@ -27,11 +27,17 @@ jobs:
       - name: Build data/latam_rates.json
         run: node scripts/build_rates.js hf-latam/data/hf/_monitor.js
 
+      - name: Build data/ust_curve.json (US Treasury, FRED fallback)
+        continue-on-error: true
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+        run: node scripts/build_ust.js
+
       - name: Commit if changed
         run: |
-          if git diff --quiet -- data/latam_rates.json; then echo "No change"; exit 0; fi
+          git add data/latam_rates.json data/ust_curve.json
+          if git diff --cached --quiet; then echo "No change"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/latam_rates.json
-          git commit -m "chore: update LatAm rates"
+          git commit -m "chore: update LatAm rates and Treasury curve"
           git push
