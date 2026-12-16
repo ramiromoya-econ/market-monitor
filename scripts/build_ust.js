@@ -87,7 +87,6 @@ async function fromFred() {
     return d ? { date: d, y: got.rows.get(d) } : null;
   };
   const out = {
-    generatedAt: new Date().toISOString(),
     source: got.source,
     tenors: TENORS.map(t => t[0]),
     months: TENORS.map(t => t[1]),

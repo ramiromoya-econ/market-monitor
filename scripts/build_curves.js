@@ -80,10 +80,13 @@ function build(code) {
   };
 }
 
-const out = { generatedAt: new Date().toISOString(), countries: {} };
+const out = { countries: {} };
 for (const code of Object.keys(SPEC)) {
   try { out.countries[code] = build(code); console.log(code + ': latest ' + out.countries[code].nominal.curves.latest.date); }
   catch (e) { console.error(code + ': ' + e.message); }
 }
 if (!Object.keys(out.countries).length) process.exit(1);
-fs.writeFileSync(path.join(__dirname, '..', 'data', 'latam_curves.json'), JSON.stringify(out));
+const dest = path.join(__dirname, '..', 'data', 'latam_curves.json');
+const next = JSON.stringify(out);
+if (fs.existsSync(dest) && fs.readFileSync(dest, 'utf8') === next) console.log('latam_curves.json unchanged');
+else fs.writeFileSync(dest, next);
