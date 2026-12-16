@@ -10,27 +10,28 @@
 :root{--bg:#0b1726;--panel:#10223a;--ink:#e8eef6;--mut:#8aa0b8;--line:#1d3350;--acc:#ff7a1a}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
-header{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 20px;padding:16px 20px 8px;max-width:1600px;margin:0 auto}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 20px;padding:16px 20px 8px;max-width:1800px;margin:0 auto}
 h1{font:600 26px/1.1 Outfit,Inter,sans-serif;margin:0}
 h2{font:600 15px/1.2 Inter,sans-serif;margin:0 0 8px;color:var(--mut)}
 #clock{color:var(--mut);font-size:13px}
 .tape{border-block:1px solid var(--line)}
-main{display:grid;gap:14px;padding:14px 20px 24px;max-width:1600px;margin:0 auto;grid-template-columns:minmax(0,1fr)}
-@media(min-width:1100px){main{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}}
+main{display:grid;gap:14px;padding:14px 20px 24px;max-width:1800px;margin:0 auto;grid-template-columns:minmax(0,1fr)}
+@media(min-width:1100px){main{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 section{background:var(--panel);border-radius:10px;padding:12px}
-.quotes{height:720px}
+#quotes{height:clamp(520px,78vh,860px)}
 .chart-wrap{display:flex;flex-direction:column}
-.chart{height:560px}
+#tape{height:46px}
+#chart{flex:1;height:auto;min-height:clamp(460px,calc(78vh - 60px),800px)}
 .picks{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
 .picks button{font:500 13px Inter,sans-serif;color:var(--ink);background:#16304f;border:1px solid var(--line);border-radius:6px;padding:7px 10px;cursor:pointer;min-height:34px}
 .picks button:hover{border-color:var(--mut)}
 .picks button.on{background:var(--acc);border-color:var(--acc);color:#10223a}
 .picks button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .picks span{color:var(--mut);font-size:12px;align-self:center;margin:0 4px 0 8px}
-.cal{height:520px}
+#cal{height:600px}
 .wide{grid-column:1/-1}
 @media(min-width:1100px){.wide{grid-column:auto}.cal-sec{grid-column:1/-1}}
-footer{max-width:1600px;margin:0 auto;padding:0 20px 24px;color:var(--mut);font-size:12px}
+footer{max-width:1800px;margin:0 auto;padding:0 20px 24px;color:var(--mut);font-size:12px}
 footer a{color:var(--mut)}
 .tradingview-widget-container{width:100%;height:100%}
 </style>
@@ -74,8 +75,6 @@ const SRC = 'https://s3.tradingview.com/external-embedding/embed-widget-';
 const GROUPS = [
   { name: 'LatAm equities', symbols: [
     ['BMFBOVESPA:IBOV','Brazil — Ibovespa'],
-    ['BMV:ME','Mexico — S&P/BMV IPC'],
-    ['BCBA:IMV','Argentina — Merval'],
     ['BCS:SP_IPSA','Chile — IPSA'],
     ['BVC:ICOLCAP','Colombia — COLCAP'],
     ['BVL:SPBLPGPT','Peru — S&P/BVL General'],
@@ -144,7 +143,7 @@ const GROUPS = [
 
 // Quick-pick buttons for the big chart (the chart's own search box takes any symbol too).
 const PICKS = [
-  ['LatAm', [['BMFBOVESPA:IBOV','Ibovespa'],['BMV:ME','IPC'],['BCBA:IMV','Merval'],['AMEX:ILF','ILF']]],
+  ['LatAm', [['BMFBOVESPA:IBOV','Ibovespa'],['AMEX:EWW','Mexico (EWW)'],['AMEX:ARGT','Argentina (ARGT)'],['AMEX:ECH','Chile (ECH)'],['AMEX:ILF','LatAm 40 (ILF)']]],
   ['Global', [['OANDA:SPX500USD','S&P 500'],['OANDA:NAS100USD','Nasdaq'],['TVC:VIX','VIX']]],
   ['FX', [['TVC:DXY','DXY'],['FX_IDC:USDBRL','BRL'],['FX_IDC:USDMXN','MXN'],['FX_IDC:USDCLP','CLP'],['FX_IDC:USDCOP','COP']]],
   ['Rates', [['TVC:US10Y','UST 10y'],['TVC:BR10Y','BR 10y'],['TVC:MX10Y','MX 10y']]],
@@ -165,7 +164,7 @@ const base = { colorTheme: 'dark', isTransparent: true, locale: 'en' };
 
 widget('tape', 'ticker-tape', { ...base, displayMode: 'adaptive', showSymbolLogo: false,
   symbols: [
-    ['OANDA:SPX500USD','S&P 500'],['BMFBOVESPA:IBOV','Ibovespa'],['BMV:ME','IPC'],
+    ['OANDA:SPX500USD','S&P 500'],['BMFBOVESPA:IBOV','Ibovespa'],['AMEX:EWW','Mexico ETF'],
     ['TVC:US10Y','UST 10y'],['TVC:DXY','DXY'],['FX_IDC:USDBRL','USD/BRL'],['FX_IDC:USDMXN','USD/MXN'],
     ['FX_IDC:USDCLP','USD/CLP'],['FX_IDC:USDCOP','USD/COP'],['OANDA:BCOUSD','Brent'],
     ['OANDA:XCUUSD','Copper'],['OANDA:XAUUSD','Gold']
