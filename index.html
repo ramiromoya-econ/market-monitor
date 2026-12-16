@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Market monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b1726;--panel:#10223a;--ink:#e8eef6;--mut:#8aa0b8;--line:#1d3350;--acc:#ff7a1a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 20px;padding:16px 20px 8px;max-width:1600px;margin:0 auto}
+h1{font:600 26px/1.1 Outfit,Inter,sans-serif;margin:0}
+h2{font:600 15px/1.2 Inter,sans-serif;margin:0 0 8px;color:var(--mut)}
+#clock{color:var(--mut);font-size:13px}
+.tape{border-block:1px solid var(--line)}
+main{display:grid;gap:14px;padding:14px 20px 24px;max-width:1600px;margin:0 auto;grid-template-columns:minmax(0,1fr)}
+@media(min-width:1100px){main{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}}
+section{background:var(--panel);border-radius:10px;padding:12px}
+.quotes{height:720px}
+.chart-wrap{display:flex;flex-direction:column}
+.chart{height:560px}
+.picks{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.picks button{font:500 13px Inter,sans-serif;color:var(--ink);background:#16304f;border:1px solid var(--line);border-radius:6px;padding:7px 10px;cursor:pointer;min-height:34px}
+.picks button:hover{border-color:var(--mut)}
+.picks button.on{background:var(--acc);border-color:var(--acc);color:#10223a}
+.picks button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.picks span{color:var(--mut);font-size:12px;align-self:center;margin:0 4px 0 8px}
+.cal{height:520px}
+.wide{grid-column:1/-1}
+@media(min-width:1100px){.wide{grid-column:auto}.cal-sec{grid-column:1/-1}}
+footer{max-width:1600px;margin:0 auto;padding:0 20px 24px;color:var(--mut);font-size:12px}
+footer a{color:var(--mut)}
+.tradingview-widget-container{width:100%;height:100%}
+</style>
+</head>
+<body>
+<header>
+  <h1>Market monitor</h1>
+  <div id="clock"></div>
+</header>
+
+<div class="tape"><div id="tape" class="tradingview-widget-container"></div></div>
+
+<main>
+  <section>
+    <h2>Cross-asset quotes — click a tab</h2>
+    <div id="quotes" class="quotes tradingview-widget-container"></div>
+  </section>
+
+  <section class="chart-wrap">
+    <div class="picks" id="picks"></div>
+    <div id="chart" class="chart tradingview-widget-container"></div>
+  </section>
+
+  <section class="cal-sec">
+    <h2>Economic calendar — LatAm, US, euro area, China</h2>
+    <div id="cal" class="cal tradingview-widget-container"></div>
+  </section>
+</main>
+
+<footer>
+  Quotes, charts and calendar are TradingView widgets; most quotes are delayed 10–20 min, FX and CFDs near real time.
+  If a local LatAm index shows "only available on TradingView", use its US-listed ETF row (EWZ, EWW, ECH, GXG, EPU, ARGT) as the proxy.
+  Edit the <code>GROUPS</code> and <code>PICKS</code> arrays at the bottom of this file to change what is tracked.
+</footer>
+
+<script>
+{
+const SRC = 'https://s3.tradingview.com/external-embedding/embed-widget-';
+
+// What the quotes table tracks. Each symbol is a TradingView "EXCHANGE:TICKER".
+const GROUPS = [
+  { name: 'LatAm equities', symbols: [
+    ['BMFBOVESPA:IBOV','Brazil — Ibovespa'],
+    ['BMV:ME','Mexico — S&P/BMV IPC'],
+    ['BCBA:IMV','Argentina — Merval'],
+    ['BCS:SP_IPSA','Chile — IPSA'],
+    ['BVC:ICOLCAP','Colombia — COLCAP'],
+    ['BVL:SPBLPGPT','Peru — S&P/BVL General'],
+    ['AMEX:ILF','LatAm 40 ETF (ILF)'],
+    ['AMEX:EWZ','Brazil ETF (EWZ)'],
+    ['AMEX:EWW','Mexico ETF (EWW)'],
+    ['AMEX:ECH','Chile ETF (ECH)'],
+    ['AMEX:GXG','Colombia ETF (GXG)'],
+    ['AMEX:EPU','Peru ETF (EPU)'],
+    ['AMEX:ARGT','Argentina ETF (ARGT)']
+  ]},
+  { name: 'Global equities', symbols: [
+    ['OANDA:SPX500USD','S&P 500'],
+    ['OANDA:NAS100USD','Nasdaq 100'],
+    ['OANDA:US30USD','Dow Jones'],
+    ['TVC:VIX','VIX'],
+    ['OANDA:EU50EUR','Euro Stoxx 50'],
+    ['OANDA:DE30EUR','DAX'],
+    ['OANDA:UK100GBP','FTSE 100'],
+    ['OANDA:JP225USD','Nikkei 225'],
+    ['OANDA:HK33HKD','Hang Seng'],
+    ['SSE:000001','Shanghai Composite'],
+    ['AMEX:EEM','MSCI EM ETF (EEM)']
+  ]},
+  { name: 'FX', symbols: [
+    ['TVC:DXY','US dollar index'],
+    ['FX_IDC:USDBRL','USD/BRL'],
+    ['FX_IDC:USDMXN','USD/MXN'],
+    ['FX_IDC:USDCLP','USD/CLP'],
+    ['FX_IDC:USDCOP','USD/COP'],
+    ['FX_IDC:USDPEN','USD/PEN'],
+    ['FX_IDC:USDARS','USD/ARS (official)'],
+    ['FX_IDC:USDUYU','USD/UYU'],
+    ['FX:EURUSD','EUR/USD'],
+    ['FX:USDJPY','USD/JPY'],
+    ['FX_IDC:USDCNY','USD/CNY']
+  ]},
+  { name: 'Rates & bonds', symbols: [
+    ['TVC:US02Y','US 2y yield'],
+    ['TVC:US10Y','US 10y yield'],
+    ['TVC:US30Y','US 30y yield'],
+    ['TVC:DE10Y','Germany 10y yield'],
+    ['TVC:JP10Y','Japan 10y yield'],
+    ['TVC:BR10Y','Brazil 10y yield'],
+    ['TVC:MX10Y','Mexico 10y yield'],
+    ['TVC:CO10Y','Colombia 10y yield'],
+    ['TVC:CL10Y','Chile 10y yield'],
+    ['TVC:PE10Y','Peru 10y yield'],
+    ['NASDAQ:EMB','EM USD sovereigns ETF (EMB)'],
+    ['NASDAQ:TLT','US 20y+ Treasuries ETF (TLT)'],
+    ['AMEX:HYG','US high yield ETF (HYG)']
+  ]},
+  { name: 'Commodities', symbols: [
+    ['OANDA:BCOUSD','Brent'],
+    ['OANDA:WTICOUSD','WTI'],
+    ['OANDA:NATGASUSD','Natural gas'],
+    ['OANDA:XCUUSD','Copper'],
+    ['OANDA:XAUUSD','Gold'],
+    ['OANDA:XAGUSD','Silver'],
+    ['OANDA:SOYBNUSD','Soybeans'],
+    ['OANDA:CORNUSD','Corn'],
+    ['OANDA:WHEATUSD','Wheat'],
+    ['OANDA:SUGARUSD','Sugar']
+  ]}
+];
+
+// Quick-pick buttons for the big chart (the chart's own search box takes any symbol too).
+const PICKS = [
+  ['LatAm', [['BMFBOVESPA:IBOV','Ibovespa'],['BMV:ME','IPC'],['BCBA:IMV','Merval'],['AMEX:ILF','ILF']]],
+  ['Global', [['OANDA:SPX500USD','S&P 500'],['OANDA:NAS100USD','Nasdaq'],['TVC:VIX','VIX']]],
+  ['FX', [['TVC:DXY','DXY'],['FX_IDC:USDBRL','BRL'],['FX_IDC:USDMXN','MXN'],['FX_IDC:USDCLP','CLP'],['FX_IDC:USDCOP','COP']]],
+  ['Rates', [['TVC:US10Y','UST 10y'],['TVC:BR10Y','BR 10y'],['TVC:MX10Y','MX 10y']]],
+  ['Cmdty', [['OANDA:BCOUSD','Brent'],['OANDA:XCUUSD','Copper'],['OANDA:XAUUSD','Gold'],['OANDA:SOYBNUSD','Soy']]]
+];
+
+function widget(id, name, cfg) {
+  const host = document.getElementById(id);
+  host.innerHTML = '<div class="tradingview-widget-container__widget" style="height:100%;width:100%"></div>';
+  const s = document.createElement('script');
+  s.src = SRC + name + '.js';
+  s.async = true;
+  s.textContent = JSON.stringify(cfg);
+  host.appendChild(s);
+}
+
+const base = { colorTheme: 'dark', isTransparent: true, locale: 'en' };
+
+widget('tape', 'ticker-tape', { ...base, displayMode: 'adaptive', showSymbolLogo: false,
+  symbols: [
+    ['OANDA:SPX500USD','S&P 500'],['BMFBOVESPA:IBOV','Ibovespa'],['BMV:ME','IPC'],
+    ['TVC:US10Y','UST 10y'],['TVC:DXY','DXY'],['FX_IDC:USDBRL','USD/BRL'],['FX_IDC:USDMXN','USD/MXN'],
+    ['FX_IDC:USDCLP','USD/CLP'],['FX_IDC:USDCOP','USD/COP'],['OANDA:BCOUSD','Brent'],
+    ['OANDA:XCUUSD','Copper'],['OANDA:XAUUSD','Gold']
+  ].map(([proName, title]) => ({ proName, title })) });
+
+widget('quotes', 'market-quotes', { ...base, width: '100%', height: '100%', showSymbolLogo: false,
+  symbolsGroups: GROUPS.map(g => ({ name: g.name,
+    symbols: g.symbols.map(([name, displayName]) => ({ name, displayName })) })) });
+
+let current = 'BMFBOVESPA:IBOV';
+function drawChart() {
+  widget('chart', 'advanced-chart', { autosize: true, symbol: current, interval: 'D',
+    timezone: 'America/Argentina/Buenos_Aires', theme: 'dark', style: '1', locale: 'en',
+    allow_symbol_change: true, hide_side_toolbar: false, calendar: false,
+    support_host: 'https://www.tradingview.com' });
+  for (const b of document.querySelectorAll('#picks button'))
+    b.classList.toggle('on', b.dataset.s === current);
+}
+
+const picks = document.getElementById('picks');
+picks.innerHTML = PICKS.map(([grp, list]) => '<span>' + grp + '</span>' +
+  list.map(([s, l]) => '<button type="button" data-s="' + s + '">' + l + '</button>').join('')).join('');
+picks.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  current = b.dataset.s;
+  drawChart();
+});
+drawChart();
+
+widget('cal', 'events', { ...base, width: '100%', height: '100%', importanceFilter: '0,1',
+  countryFilter: 'br,mx,cl,co,pe,ar,us,eu,cn' });
+
+const clock = document.getElementById('clock');
+const tick = () => {
+  const d = new Date();
+  const f = tz => d.toLocaleTimeString('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit' });
+  clock.textContent = 'Buenos Aires ' + f('America/Argentina/Buenos_Aires') +
+    ' · São Paulo ' + f('America/Sao_Paulo') + ' · New York ' + f('America/New_York') +
+    ' · London ' + f('Europe/London') + ' · Tokyo ' + f('Asia/Tokyo');
+};
+tick();
+setInterval(tick, 30000);
+}
+</script>
+</body>
+</html>
