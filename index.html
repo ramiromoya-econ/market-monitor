@@ -383,7 +383,7 @@ function cur() { const c = CURVES[cc]; return c && (c.sets[cset] || c.sets.nomin
 function drawCurve() {
   const set = cur(); if (!set) return;
   const svg = document.getElementById('ust');
-  const W = svg.clientWidth, H = svg.clientHeight, L = 48, R = 14, T = 12, B = 28;
+  const W = svg.clientWidth, H = svg.clientHeight, L = 48, R = 26, T = 12, B = 28;
   const T_ = set.tenors, n = T_.length;
   const shown = CMP.filter(s => on[s[0]] && set.curves[s[0]]);
   const vals = shown.flatMap(s => set.curves[s[0]].y).filter(v => v != null);
@@ -458,7 +458,7 @@ function drawTiles() {
 }
 function drawChips() {
   const set = cur(), c = CURVES[cc]; if (!set) return;
-  const f = c.monthly ? fmtM : fmtD;
+  const f = set.monthly ? fmtM : fmtD;
   document.getElementById('ust-chips').innerHTML = CMP.filter(s => set.curves[s[0]]).map(([k, l, col]) =>
     '<label><input type="checkbox" data-k="' + k + '"' + (on[k] ? ' checked' : '') + (k === 'latest' ? ' disabled' : '') + '>' +
     '<i style="background:' + col + '"></i>' + l + ' <span>' + f(set.curves[k].date) + '</span></label>').join('');
@@ -466,7 +466,7 @@ function drawChips() {
     '<button type="button" data-c="' + k + '" class="' + (k === cc ? 'on' : '') + '">' + esc(x.name) + '</button>').join('') +
     (c.sets.real ? '<span class="sep"></span>' + ['nominal', 'real'].map(k => '<button type="button" data-s="' + k + '" class="' +
       (k === cset ? 'on' : '') + '">' + (k === 'nominal' ? 'Nominal' : c.realName) + '</button>').join('') : '');
-  document.getElementById('ust-note').textContent = c.note;
+  document.getElementById('ust-note').textContent = set.note || c.note;
 }
 function drawAll() { drawChips(); drawTiles(); drawCurve(); drawSlopes(); }
 document.getElementById('ust-chips').addEventListener('change', e => { on[e.target.dataset.k] = e.target.checked; drawCurve(); });
@@ -491,15 +491,16 @@ Promise.all([
       slopes: [sl('10Y', '2Y', '2s10s', '#ff7a1a'), sl('10Y', '3M', '3m10y', '#4fb3e8')] };
   }
   if (la) for (const [code, x] of Object.entries(la.countries)) {
-    const [a, b] = x.slope.label.split('–');
-    CURVES[code] = { name: x.name, monthly: x.freq === 'monthly',
-      slopeSpan: x.freq === 'monthly' ? 'last 5 years (monthly)' : 'last 12 months',
+    const mk = (st, keys) => st && { tenors: st.tenors, curves: st.curves, keyTenors: keys, monthly: st.freq === 'monthly',
+      note: (st.freq === 'monthly' ? 'Monthly: each point is the average yield of that month\'s auctions, so "latest" can be a few weeks old. ' :
+        'Daily, end of day. ') + 'Source: ' + st.source + '.' };
+    const monthlySlope = x.slopeFreq === 'monthly';
+    CURVES[code] = { name: x.name,
+      slopeSpan: monthlySlope ? 'last 5 years (monthly)' : 'last 12 months',
       realName: code === 'BR' ? 'Real (IPCA+)' : 'Real (Udibonos)',
-      note: (x.freq === 'monthly' ? 'Monthly: each point is the average yield of that month\'s auctions, so "latest" can be a few weeks old. ' :
-        'Daily, end of day. ') + 'Source: ' + x.source + ', via the Austral Macro yields module.',
-      sets: { nominal: { tenors: x.nominal.tenors, curves: x.nominal.curves, keyTenors: code === 'BR' ? ['1Y', '2Y', '10Y'] : ['3M', '1Y', '10Y', '30Y'] },
-              real: x.real && { tenors: x.real.tenors, curves: x.real.curves, keyTenors: x.real.tenors } },
-      slopes: [{ a, b, label: x.slope.label, color: '#ff7a1a', dates: x.slope.dates, bp: x.slope.bp }] };
+      sets: { nominal: mk(x.nominal, code === 'BR' ? ['1Y', '2Y', '10Y'] : ['3M', '1Y', '7-10Y', '10-20Y']),
+              real: x.real && mk(x.real, x.real.tenors) },
+      slopes: [{ a: x.slope.a, b: x.slope.b, label: x.slope.label, color: '#ff7a1a', dates: x.slope.dates, bp: x.slope.bp }] };
   }
   if (!CURVES[cc]) cc = Object.keys(CURVES)[0];
   if (!cc) { document.getElementById('ust-note').textContent = 'Could not load the curve data.'; return; }

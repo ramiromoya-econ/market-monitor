@@ -32,6 +32,8 @@ jobs:
 
       - name: Build data/latam_curves.json (Brazil, Mexico)
         continue-on-error: true
+        env:
+          BANXICO_TOKEN: ${{ secrets.BANXICO_TOKEN }}
         run: node scripts/build_curves.js hf-latam/data/yields
 
       - name: Build data/ust_curve.json (US Treasury, FRED fallback)
